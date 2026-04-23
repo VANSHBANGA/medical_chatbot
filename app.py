@@ -490,3 +490,6 @@ st.markdown("""
     ⚠️ Educational information only. Always consult a qualified healthcare professional.
 </div>
 """, unsafe_allow_html=True)
+
+
+#    Streamlit run app.py

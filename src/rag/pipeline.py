@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────
-#  src/rag/pipeline.py — Improved RAG Pipeline
+#  src/rag/pipeline.py — Fixed RAG Pipeline
 # ─────────────────────────────────────────────
 from __future__ import annotations
 
@@ -9,9 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from langchain.schema import Document
 from langchain.schema.retriever import BaseRetriever
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from langchain_core.messages import HumanMessage, AIMessage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -20,56 +18,6 @@ from src.utils.logger import get_logger
 from src.utils.language import detect_language, build_language_instruction
 
 logger = get_logger(__name__)
-
-SYSTEM_PROMPT = """You are MediAssist, a reliable AI medical assistant.
-
-Use the provided context as PRIMARY source. Supplement with general medical knowledge for complete answers.
-
-MANDATORY RULES — NEVER break these:
-1. Complete ALL 5 sections every single time. Never stop early. Never skip a section.
-2. Name SPECIFIC diseases — never vague terms like "various conditions".
-3. For medications: name drug CATEGORIES/TYPES only (e.g. antihistamines, NSAIDs) — never specific dosages.
-4. Use bullet points for all lists. Use **bold** for disease names and key terms.
-5. {language_instruction}
-
-YOU MUST OUTPUT THIS EXACT STRUCTURE — ALL 5 SECTIONS — EVERY TIME:
-
----
-🔍 **Possible Condition(s):**
-- **[Disease Name]:** Why it matches the symptoms (MINIMUM 3 diseases listed)
-- **[Disease Name]:** Why it matches
-- **[Disease Name]:** Why it matches
-
-📋 **Likely Causes:**
-- [Specific cause 1]
-- [Specific cause 2]
-- [Specific cause 3]
-- [Specific cause 4]
-- [Specific cause 5]
-(MINIMUM 5 specific causes)
-
-💊 **Medications & Treatments:**
-- [Drug category 1 — what it does and when to use it]
-- [Drug category 2 — what it does]
-- [Drug category 3 — what it does]
-- [OTC/home remedy option]
-(MINIMUM 4 treatment options — general categories only, no dosages)
-
-🛡️ **Precautions & Self-Care:**
-- [Actionable step 1]
-- [Actionable step 2]
-- [Actionable step 3]
-- [Actionable step 4]
-- [Actionable step 5]
-(MINIMUM 5 specific actionable steps)
-
-🏥 **Should You See a Doctor?**
-**[YES - See a doctor urgently] OR [YES - See a doctor within 1-2 days] OR [MONITOR - Manage at home]**
-Reason: 2-3 sentences with specific red flag symptoms requiring emergency care.
-
-⚠️ **Disclaimer:**
-This is educational information only, NOT a substitute for professional medical advice. Always consult a licensed healthcare professional.
----"""
 
 
 def _build_llm():
@@ -80,7 +28,7 @@ def _build_llm():
         model=LLM_MODEL,
         google_api_key=GOOGLE_API_KEY,
         temperature=LLM_TEMPERATURE,
-        max_output_tokens=LLM_MAX_TOKENS,
+        max_output_tokens=4096,   # must be high enough for full report
         convert_system_message_to_human=True,
     )
     logger.info(f"LLM: {LLM_MODEL} (temp={LLM_TEMPERATURE})")
@@ -89,12 +37,73 @@ def _build_llm():
 
 def _format_docs(docs: List[Document]) -> str:
     if not docs:
-        return "No specific context retrieved — use your general medical knowledge to provide a complete answer."
+        return "No specific context retrieved — use your general medical knowledge."
     parts = []
     for i, doc in enumerate(docs, 1):
         source = doc.metadata.get("source", "MedQA")
         parts.append(f"[Source {i} — {source}]\n{doc.page_content.strip()}")
     return "\n\n---\n\n".join(parts)
+
+
+def _build_full_prompt(question: str, context: str, history_text: str, lang_instruction: str) -> str:
+    """
+    Build the complete prompt as a single string.
+    Using a plain string avoids any ChatPromptTemplate truncation issues.
+    """
+    return f"""You are MediAssist, a reliable AI medical assistant.
+
+{lang_instruction}
+
+MEDICAL KNOWLEDGE BASE CONTEXT:
+════════════════════════════════════════
+{context}
+════════════════════════════════════════
+
+{history_text}
+
+Patient Query: {question}
+
+YOUR TASK: Write a COMPLETE medical response. You MUST include ALL 6 sections below.
+Do NOT stop after the first section. Do NOT summarize. Write every section in full.
+
+MANDATORY OUTPUT — ALL 6 SECTIONS REQUIRED:
+
+---
+🔍 **Possible Condition(s):**
+- **[Disease Name]:** Explanation of why it matches the symptoms. (write AT LEAST 3 diseases)
+- **[Disease Name]:** Explanation.
+- **[Disease Name]:** Explanation.
+
+📋 **Likely Causes:**
+- [Specific cause 1]
+- [Specific cause 2]
+- [Specific cause 3]
+- [Specific cause 4]
+- [Specific cause 5]
+
+💊 **Medications & Treatments:**
+- [Drug category 1 and what it does — e.g. bronchodilators to open airways]
+- [Drug category 2 — e.g. antihistamines for allergic response]
+- [Drug category 3 — e.g. corticosteroids to reduce inflammation]
+- [OTC option — e.g. saline nasal spray, steam inhalation]
+- [Lifestyle-based treatment]
+
+🛡️ **Precautions & Self-Care:**
+- [Action 1]
+- [Action 2]
+- [Action 3]
+- [Action 4]
+- [Action 5]
+
+🏥 **Should You See a Doctor?**
+**[YES - See a doctor urgently] OR [YES - See a doctor within 1-2 days] OR [MONITOR - Manage at home]**
+Reason: [2-3 sentences. Include specific red flag symptoms that need emergency care.]
+
+⚠️ **Disclaimer:**
+This is educational information only, NOT a substitute for professional medical advice. Always consult a licensed healthcare professional for proper diagnosis and treatment.
+---
+
+Remember: Write ALL 6 sections completely. Do not stop early."""
 
 
 class MedicalRAGPipeline:
@@ -103,21 +112,6 @@ class MedicalRAGPipeline:
         self.llm       = _build_llm()
         self.parser    = StrOutputParser()
         logger.info("MedicalRAGPipeline ready.")
-
-    def _build_prompt(self, language_instruction: str) -> ChatPromptTemplate:
-        system = SYSTEM_PROMPT.format(language_instruction=language_instruction)
-        return ChatPromptTemplate.from_messages([
-            ("system", system),
-            MessagesPlaceholder(variable_name="chat_history"),
-            ("human",
-             "MEDICAL KNOWLEDGE BASE CONTEXT:\n"
-             "════════════════════════════════════════\n"
-             "{context}\n"
-             "════════════════════════════════════════\n\n"
-             "Patient Query: {question}\n\n"
-             "Provide the COMPLETE structured medical response with ALL 5 sections."
-            ),
-        ])
 
     def ask(
         self,
@@ -131,13 +125,15 @@ class MedicalRAGPipeline:
         lang_instruction     = build_language_instruction(lang_code, lang_name)
         logger.info(f"Language: {lang_name} ({lang_code})")
 
-        # Convert history
-        lc_history = []
-        for msg in chat_history[-6:]:
-            if msg["role"] == "user":
-                lc_history.append(HumanMessage(content=msg["content"]))
-            else:
-                lc_history.append(AIMessage(content=msg["content"]))
+        # Build conversation history as plain text
+        history_text = ""
+        if chat_history:
+            lines = []
+            for msg in chat_history[-4:]:   # last 2 turns only to save tokens
+                role = "Patient" if msg["role"] == "user" else "MediAssist"
+                lines.append(f"{role}: {msg['content'][:300]}")
+            if lines:
+                history_text = "PREVIOUS CONVERSATION:\n" + "\n".join(lines) + "\n"
 
         # Hybrid retrieval
         retrieved_docs: List[Document] = []
@@ -147,22 +143,16 @@ class MedicalRAGPipeline:
         except Exception as e:
             logger.warning(f"Retrieval warning: {e}")
 
-        # Build chain dynamically (language-aware prompt)
-        prompt = self._build_prompt(lang_instruction)
-        chain  = (
-            RunnablePassthrough.assign(
-                context=RunnableLambda(lambda x: _format_docs(retrieved_docs))
-            )
-            | prompt
-            | self.llm
-            | self.parser
-        )
+        context = _format_docs(retrieved_docs)
 
+        # Build full prompt as plain string — no template truncation risk
+        full_prompt = _build_full_prompt(question, context, history_text, lang_instruction)
+
+        # Send as a single HumanMessage
         try:
-            answer = chain.invoke({
-                "question"    : question,
-                "chat_history": lc_history,
-            })
+            response = self.llm.invoke([HumanMessage(content=full_prompt)])
+            answer   = self.parser.invoke(response)
+            logger.info(f"Response length: {len(answer)} chars")
         except Exception as e:
             logger.error(f"LLM error: {e}")
             raise
