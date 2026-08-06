@@ -55,7 +55,11 @@ RETRIEVER_K              = 5    # Top-K documents to retrieve
 RETRIEVER_SCORE_THRESHOLD = 0.3  # Minimum similarity score
 
 # ── LLM (Gemini Free Tier) ─────────────────────────────────────────────────────
+<<<<<<< HEAD
 LLM_MODEL       = "gemini-2.5-flash-lite"   # Free tier model
+=======
+LLM_MODEL       = "gemini-2.5-flash-lite" # Free tier model
+>>>>>>> b7ff183288a919914667fcf7f4621463e6cfc42a
 LLM_TEMPERATURE = 0.1                  # Low temp → less hallucination
 LLM_MAX_TOKENS  = 2048                 # Increased so full response is never cut off
 
