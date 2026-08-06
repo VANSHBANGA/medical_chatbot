@@ -26,7 +26,7 @@ def _build_llm():
     if not GOOGLE_API_KEY:
         raise ValueError("GOOGLE_API_KEY not set in .env")
 
-    logger.info(f"DEBUG: Using Gemini model = {LLM_MODEL}")
+
 
     llm = ChatGoogleGenerativeAI(
         model=LLM_MODEL,
