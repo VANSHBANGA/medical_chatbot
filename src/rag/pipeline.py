@@ -22,17 +22,22 @@ logger = get_logger(__name__)
 
 def _build_llm():
     from langchain_google_genai import ChatGoogleGenerativeAI
+
     if not GOOGLE_API_KEY:
         raise ValueError("GOOGLE_API_KEY not set in .env")
+
+    logger.info(f"DEBUG: Using Gemini model = {LLM_MODEL}")
+
     llm = ChatGoogleGenerativeAI(
         model=LLM_MODEL,
         google_api_key=GOOGLE_API_KEY,
         temperature=LLM_TEMPERATURE,
-        max_output_tokens=4096,   # must be high enough for full report
+        max_output_tokens=4096,
         convert_system_message_to_human=True,
     )
-    logger.info(f"LLM: {LLM_MODEL} (temp={LLM_TEMPERATURE})")
+
     return llm
+
 
 
 def _format_docs(docs: List[Document]) -> str:
