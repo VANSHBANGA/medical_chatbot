@@ -1,7 +1,7 @@
 ## Core LangChain & LLM
 langchain==0.3.14
 langchain-community==0.3.14
-langchain-google-genai==2.1.12
+langchain-google-genai==2.0.8
 langchain-core==0.3.29
 langsmith==0.2.10
 
