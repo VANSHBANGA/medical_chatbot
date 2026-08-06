@@ -137,19 +137,16 @@ class MedicalImageAnalyzer:
         self.llm = self._build_llm()
         logger.info("MedicalImageAnalyzer ready.")
 
-    def _build_llm(self):
-    from langchain_google_genai import ChatGoogleGenerativeAI
+   def _build_llm(self):
+        from langchain_google_genai import ChatGoogleGenerativeAI
 
-
-
-    return ChatGoogleGenerativeAI(
-        model=LLM_MODEL,
-        google_api_key=GOOGLE_API_KEY,
-        temperature=LLM_TEMPERATURE,
-        max_output_tokens=4096,
-        convert_system_message_to_human=True,
-    )
-
+        return ChatGoogleGenerativeAI(
+            model=LLM_MODEL,
+            google_api_key=GOOGLE_API_KEY,
+            temperature=LLM_TEMPERATURE,
+            max_output_tokens=4096,
+            convert_system_message_to_human=True,
+        )
     def analyze(
         self,
         image_bytes: bytes,
