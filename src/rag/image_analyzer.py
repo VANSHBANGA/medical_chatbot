@@ -140,7 +140,7 @@ class MedicalImageAnalyzer:
     def _build_llm(self):
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    logger.info(f"DEBUG IMAGE MODEL: {LLM_MODEL}")
+
 
     return ChatGoogleGenerativeAI(
         model=LLM_MODEL,
