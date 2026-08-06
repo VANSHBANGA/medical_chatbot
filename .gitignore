@@ -9,9 +9,7 @@ env/
 # Secrets
 .env
 
-# Generated data (large files)
-data/vectorstore/
-data/medqa_cache.json
+
 
 # Logs
 logs/
